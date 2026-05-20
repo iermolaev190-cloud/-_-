@@ -1,0 +1,295 @@
+# # LOCALIZATION: Translation file for English language
+# Uses gettext for bot text localization
+# Format: msgid "key" -> msgstr "translation in English"
+
+msgid ""
+msgstr ""
+"Project-Id-Version: KAZIK Casino Bot 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en\n"
+"Language-Team: English\n"
+
+# # LOCALIZATION: welcome message
+msgid "welcome_message"
+msgstr ""
+"🎰 <b>Welcome to HIT Casino!</b>\n\n"
+"Here you can:\n"
+"🎮 Play exciting games\n"
+"💰 Deposit balance\n"
+"🎁 Earn bonuses through referrals\n\n"
+"Your balance: <b>0 chips</b>"
+
+# # LOCALIZATION: message for new users
+msgid "new_user_message"
+msgstr ""
+"🎉 You are registered!\n\n"
+"Your referral code: %s\n"
+"Share it with friends and earn bonuses!"
+
+# # LOCALIZATION: welcome from referral
+msgid "referral_welcome"
+msgstr ""
+"🎁 You joined through referral %s\n\n"
+"When you deposit, your referrer will get a bonus!\n"
+"Remember - the more friends you invite, the more you earn!"
+
+# # LOCALIZATION: profile header
+msgid "profile_header"
+msgstr "👤 <b>Your Profile</b>"
+
+# # LOCALIZATION: balance in profile
+msgid "profile_balance"
+msgstr "💰 <b>Balance:</b> %s chips"
+
+# # LOCALIZATION: VIP level
+msgid "profile_vip"
+msgstr "⭐ <b>VIP Level:</b> %s"
+
+msgid "vip_progress"
+msgstr "Progress to {next_level}: {remain} chips"
+
+msgid "vip_cashback"
+msgstr "Cashback on loss: {amount} chips (VIP)"
+
+msgid "vip_draw_bonus"
+msgstr "Draw bonus: {percent}%"
+
+# # LOCALIZATION: statistics
+msgid "profile_stats"
+msgstr ""
+"🎮 <b>Total Games:</b> %d\n"
+"🏆 <b>Wins:</b> %d\n"
+"📉 <b>Losses:</b> %d"
+
+# # LOCALIZATION: language selection
+msgid "language_select"
+msgstr "Choose your language:"
+
+# # LOCALIZATION: language changed confirmation
+msgid "language_changed"
+msgstr "Language changed successfully ✓"
+
+# # LOCALIZATION: main menu
+msgid "main_menu"
+msgstr "👇 Choose an option:"
+
+# # LOCALIZATION: games menu
+msgid "games_menu"
+msgstr ""
+"🎰 <b>Choose a game:</b>\n\n"
+"Pick one of the available games and place your bet."
+
+# # LOCALIZATION: deposit menu
+msgid "deposit_menu"
+msgstr ""
+"💰 <b>Deposit Balance</b>\n\n"
+"Choose a deposit method:"
+
+# # LOCALIZATION: referral menu
+msgid "referral_menu"
+msgstr ""
+"🎁 <b>Referral Program</b>\n\n"
+"Invite friends and earn bonuses!"
+
+# # LOCALIZATION: referral link
+msgid "referral_link"
+msgstr ""
+"🎁 <b>Your referral link:</b>\n\n"
+"<code>%s</code>\n\n"
+"Share this link with your friends!"
+
+# # LOCALIZATION: referral statistics
+msgid "referral_stats"
+msgstr ""
+"📊 <b>Your referral statistics:</b>\n\n"
+"👥 <b>Level 1 referrals:</b> %d\n"
+"💰 <b>Total earnings:</b> $%s chips"
+
+# # LOCALIZATION: error message
+msgid "error_message"
+msgstr "❌ Error. Try again later or contact support."
+
+# Referral additional keys
+msgid "ref_stats"
+msgstr "📊 <b>Your referral stats:</b>\nDirect: %d, Total invited: %d, Earned: $%s"
+
+msgid "ref_link"
+msgstr "🎁 <b>Your referral link:</b>\n<code>%s</code>"
+
+msgid "ref_invite_button"
+msgstr "📤 Invite a friend"
+
+msgid "ref_copy_button"
+msgstr "🔗 Copy link"
+
+msgid "ref_no_refs"
+msgstr "You have no referrals yet. Invite friends to start earning!"
+
+msgid "ref_level_1"
+msgstr "Level 1: 5%"
+
+msgid "ref_level_2"
+msgstr "Level 2: 3%"
+
+msgid "ref_level_3"
+msgstr "Level 3: 2%"
+
+msgid "ref_level_4"
+msgstr "Level 4: 1%"
+
+msgid "ref_level_5"
+msgstr "Level 5: 0.5%"
+
+msgid "deposit_menu"
+msgstr "💰 <b>Deposit Balance</b>\nChoose a deposit method:"
+
+msgid "deposit_crypto"
+msgstr "💳 Crypto Pay"
+
+msgid "deposit_manual"
+msgstr "📸 Manual transfer (screenshot)"
+
+msgid "promo_enter"
+msgstr "Enter promo code: /promo <code>"
+
+msgid "promo_success"
+msgstr "Promo applied. Amount: $%s"
+
+msgid "promo_not_found"
+msgstr "Promo code not found or invalid"
+
+msgid "payment_confirmed"
+msgstr "Your payment has been confirmed. Funds credited to your balance."
+
+msgid "payment_rejected"
+msgstr "Your payment has been rejected. Contact support for details."
+
+msgid "first_deposit_bonus"
+msgstr "First deposit bonus: +10%"
+
+msgid "await_manual_photo"
+msgstr "Send a screenshot of your transfer (and include the amount in the message)."
+
+msgid "manual_received"
+msgstr "Screenshot received and sent to admin. Please wait for confirmation."
+
+msgid "admin_instructions"
+msgstr "Use /confirm <payment_id> <amount> to confirm or /reject <payment_id> to reject."
+
+# GAMES: messages
+msgid "games_title"
+msgstr "🎰 Choose a game"
+
+msgid "select_bet"
+msgstr "Choose bet amount:"
+
+msgid "win_message"
+msgstr "🎉 Congrats! You won %s chips in \"%s\"! Your balance: %s chips."
+
+msgid "lose_message"
+msgstr "😞 Unfortunately you lost %s chips in \"%s\". Your balance: %s chips."
+
+msgid "draw_message"
+msgstr "🔁 Draw! Returned %s chips. Your balance: %s chips."
+
+msgid "channel_win"
+msgstr "🎰 {username} just won {win_amount} chips in \"{game_name}\"! Bet: {bet_amount} chips."
+
+msgid "channel_lose"
+msgstr "🎲 {username} just lost {bet_amount} chips in \"{game_name}\". Loss: {win_amount} chips."
+
+msgid "channel_draw"
+msgstr "🔁 {username} played \"{game_name}\" and got a draw. Bet: {bet_amount} chips."
+
+msgid "insufficient_balance"
+msgstr "Insufficient balance or another operation in progress."
+
+msgid "game_started"
+msgstr "Game started! Waiting for load..."
+
+msgid "game_session_not_found"
+msgstr "Active game session not found. Please choose a game first."
+
+msgid "admin_access_denied"
+msgstr "❌ You do not have access to the admin panel."
+
+msgid "admin_menu"
+msgstr "👑 HIT Casino Admin Panel"
+
+msgid "admin_stats"
+msgstr "📊 HIT Casino stats:\nPlayers: {users}\nTotal deposits: {deposits}$\nTotal wins paid: {wins}$"
+
+msgid "admin_payments"
+msgstr "💳 Pending payments:"
+
+msgid "admin_no_pending_payments"
+msgstr "No pending payments."
+
+msgid "admin_payment_confirmed"
+msgstr "Payment confirmed and user notified."
+
+msgid "admin_payment_rejected"
+msgstr "Payment rejected and user notified."
+
+msgid "payment_confirmed_by_admin"
+msgstr "Your payment #{payment_id} has been confirmed by an administrator. Amount: {amount} chips."
+
+msgid "payment_rejected_by_admin"
+msgstr "Your payment #{payment_id} has been rejected by an administrator."
+
+msgid "admin_enter_amount"
+msgstr "Enter amount for payment ID {payment_id}:"
+
+msgid "admin_amount_set"
+msgstr "Amount updated for payment {payment_id}: {amount} chips."
+
+msgid "admin_need_amount"
+msgstr "Please enter an amount before confirming the payment."
+
+msgid "admin_rtp"
+msgstr "🎰 RTP management"
+
+msgid "admin_enter_rtp"
+msgstr "Enter new RTP value for {game_type} (0.00-1.00):"
+
+msgid "admin_invalid_rtp"
+msgstr "Invalid RTP format. Enter a value from 0.00 to 1.00."
+
+msgid "admin_rtp_updated"
+msgstr "RTP for {game_type} updated to {value}"
+
+msgid "admin_promo"
+msgstr "🎁 Promo codes"
+
+msgid "admin_promo_none"
+msgstr "No active promo codes."
+
+msgid "admin_enter_promo_data"
+msgstr "Enter promo data as: CODE AMOUNT MAX_USES"
+
+msgid "admin_invalid_promo"
+msgstr "Invalid format. Enter: CODE AMOUNT MAX_USES"
+
+msgid "admin_promo_created"
+msgstr "Promo code {code} for {amount} chips created. Uses: {uses}"
+
+msgid "admin_promo_deleted"
+msgstr "Promo code {promo_id} deleted."
+
+msgid "admin_broadcast"
+msgstr "📢 Broadcast"
+
+msgid "admin_enter_broadcast_text"
+msgstr "Enter broadcast text (HTML supported):"
+
+msgid "admin_invalid_broadcast"
+msgstr "Broadcast text cannot be empty."
+
+msgid "admin_broadcast_started"
+msgstr "Starting broadcast..."
+
+msgid "admin_broadcast_complete"
+msgstr "Broadcast completed: sent {sent}, failed {failed}."
+
+msgid "admin_close"
+msgstr "Closed."

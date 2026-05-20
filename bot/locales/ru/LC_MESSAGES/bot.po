@@ -1,0 +1,295 @@
+# # ЛОКАЛИЗАЦИЯ: файл переводов на русский язык
+# Используется gettext для локализации текстов бота
+# Формат: msgid "ключ" -> msgstr "перевод на русском"
+
+msgid ""
+msgstr ""
+"Project-Id-Version: КАЗИК Casino Bot 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ru\n"
+"Language-Team: Russian\n"
+
+# # ЛОКАЛИЗАЦИЯ: приветственное сообщение
+msgid "welcome_message"
+msgstr ""
+"🎰 <b>Добро пожаловать в казино КАЗИК!</b>\n\n"
+"Здесь ты можешь:\n"
+"🎮 Играть в азартные игры\n"
+"💰 Пополнить баланс\n"
+"🎁 Получать бонусы через рефералов\n\n"
+"Твой баланс: <b>0 фишек</b>"
+
+# # ЛОКАЛИЗАЦИЯ: сообщение для новых пользователей
+msgid "new_user_message"
+msgstr ""
+"🎉 Ты зарегистрирован!\n\n"
+"Твой реферальный код: %s\n"
+"Поделись им с друзьями и получай бонусы!"
+
+# # ЛОКАЛИЗАЦИЯ: приветствие от реферала
+msgid "referral_welcome"
+msgstr ""
+"🎁 Ты присоединился через реферала %s\n\n"
+"Когда ты пополнишь баланс, твой реферал получит бонус!\n"
+"Не забудь - чем больше друзей пригласишь, тем больше заработаешь!"
+
+# # ЛОКАЛИЗАЦИЯ: заголовок профиля
+msgid "profile_header"
+msgstr "👤 <b>Твой профиль</b>"
+
+# # ЛОКАЛИЗАЦИЯ: баланс в профиле
+msgid "profile_balance"
+msgstr "💰 <b>Баланс:</b> %s фишек"
+
+# # ЛОКАЛИЗАЦИЯ: VIP уровень
+msgid "profile_vip"
+msgstr "⭐ <b>VIP уровень:</b> %s"
+
+msgid "vip_progress"
+msgstr "Прогресс до {next_level}: {remain} фишек"
+
+msgid "vip_cashback"
+msgstr "Кэшбэк за проигрыш: {amount} фишек (VIP)"
+
+msgid "vip_draw_bonus"
+msgstr "Бонус за ничью: {percent}%"
+
+# # ЛОКАЛИЗАЦИЯ: статистика
+msgid "profile_stats"
+msgstr ""
+"🎮 <b>Всего игр:</b> %d\n"
+"🏆 <b>Выигрышей:</b> %d\n"
+"📉 <b>Проигрышей:</b> %d"
+
+# # ЛОКАЛИЗАЦИЯ: выбор языка
+msgid "language_select"
+msgstr "Выбери язык интерфейса:"
+
+# # ЛОКАЛИЗАЦИЯ: подтверждение смены языка
+msgid "language_changed"
+msgstr "Язык успешно изменён ✓"
+
+# # ЛОКАЛИЗАЦИЯ: главное меню
+msgid "main_menu"
+msgstr "👇 Выбери опцию:"
+
+# # ЛОКАЛИЗАЦИЯ: меню игр
+msgid "games_menu"
+msgstr ""
+"🎰 <b>Выбери игру:</b>\n\n"
+"Выбери одну из доступных игр и сделай ставку."
+
+# # ЛОКАЛИЗАЦИЯ: меню пополнения
+msgid "deposit_menu"
+msgstr ""
+"💰 <b>Пополнить баланс</b>\n\n"
+"Выбери способ пополнения:"
+
+# # ЛОКАЛИЗАЦИЯ: меню рефералов
+msgid "referral_menu"
+msgstr ""
+"🎁 <b>Реферальная программа</b>\n\n"
+"Приглашай друзей и получай бонусы!"
+
+# # ЛОКАЛИЗАЦИЯ: реферальная ссылка
+msgid "referral_link"
+msgstr ""
+"🎁 <b>Твоя реферальная ссылка:</b>\n\n"
+"<code>%s</code>\n\n"
+"Поделись этой ссылкой с друзьями!"
+
+# # ЛОКАЛИЗАЦИЯ: реферальная статистика
+msgid "referral_stats"
+msgstr ""
+"📊 <b>Твоя реферальная статистика:</b>\n\n"
+"👥 <b>Рефералов 1-го уровня:</b> %d\n"
+"💰 <b>Общий заработок:</b> $%s фишек"
+
+# # ЛОКАЛИЗАЦИЯ: сообщение об ошибке
+msgid "error_message"
+msgstr "❌ Ошибка. Попробуй позже или свяжись с поддержкой."
+
+# РЕФЕРАЛЫ: дополнительные ключи
+msgid "ref_stats"
+msgstr "📊 <b>Твоя реферальная статистика:</b>\nПрямых: %d, Всего приглашено: %d, Заработано: $%s"
+
+msgid "ref_link"
+msgstr "🎁 <b>Твоя реферальная ссылка:</b>\n<code>%s</code>"
+
+msgid "ref_invite_button"
+msgstr "📤 Пригласить друга"
+
+msgid "ref_copy_button"
+msgstr "🔗 Копировать ссылку"
+
+msgid "ref_no_refs"
+msgstr "У тебя пока нет рефералов. Пригласи друзей, чтобы начать зарабатывать!"
+
+msgid "ref_level_1"
+msgstr "Уровень 1: 5%"
+
+msgid "ref_level_2"
+msgstr "Уровень 2: 3%"
+
+msgid "ref_level_3"
+msgstr "Уровень 3: 2%"
+
+msgid "ref_level_4"
+msgstr "Уровень 4: 1%"
+
+msgid "ref_level_5"
+msgstr "Уровень 5: 0.5%"
+
+msgid "deposit_menu"
+msgstr "💰 <b>Пополнить баланс</b>\nВыбери способ пополнения:"
+
+msgid "deposit_crypto"
+msgstr "💳 Crypto Pay"
+
+msgid "deposit_manual"
+msgstr "📸 Ручной перевод (скриншот)"
+
+msgid "promo_enter"
+msgstr "Введите код промокода: /promo <код>"
+
+msgid "promo_success"
+msgstr "Промокод успешно применён. Сумма: $%s"
+
+msgid "promo_not_found"
+msgstr "Промокод не найден или недействителен"
+
+msgid "payment_confirmed"
+msgstr "Ваш платёж подтверждён. Средства зачислены на баланс."
+
+msgid "payment_rejected"
+msgstr "Ваш платёж отклонён. Свяжитесь с поддержкой для уточнения.",
+
+msgid "first_deposit_bonus"
+msgstr "Бонус за первый депозит: +10%"
+
+msgid "await_manual_photo"
+msgstr "Пришлите фото скриншота перевода (и подпишите сумму в сообщении)."
+
+msgid "manual_received"
+msgstr "Фото получено и отправлено администратору. Ожидайте подтверждения."
+
+msgid "admin_instructions"
+msgstr "Используйте /confirm <payment_id> <amount> для подтверждения или /reject <payment_id> для отклонения."
+
+# ИГРЫ: тексты для игровых сообщений
+msgid "games_title"
+msgstr "🎰 Выбери игру"
+
+msgid "select_bet"
+msgstr "Выберите сумму ставки:"
+
+msgid "win_message"
+msgstr "🎉 Поздравляем! Вы выиграли %s фишек в игре \"%s\"! Ваш баланс: %s фишек."
+
+msgid "lose_message"
+msgstr "😞 К сожалению, вы проиграли %s фишек в игре \"%s\". Ваш баланс: %s фишек."
+
+msgid "draw_message"
+msgstr "🔁 Ничья! Возвращено %s фишек. Ваш баланс: %s фишек."
+
+msgid "channel_win"
+msgstr "🎰 {username} только что выиграл {win_amount} фишек в игре \"{game_name}\"! Ставка: {bet_amount} фишек."
+
+msgid "channel_lose"
+msgstr "🎲 {username} только что проиграл {bet_amount} фишек в игре \"{game_name}\". Потеря: {win_amount} фишек."
+
+msgid "channel_draw"
+msgstr "🔁 {username} сыграл в игру \"{game_name}\" и получил ничью. Ставка: {bet_amount} фишек."
+
+msgid "insufficient_balance"
+msgstr "Недостаточно баланса или в данный момент выполняется другая операция."
+
+msgid "game_started"
+msgstr "Игра запущена! Ждите загрузки..."
+
+msgid "game_session_not_found"
+msgstr "Активная игровая сессия не найдена. Сначала выберите игру."
+
+msgid "admin_access_denied"
+msgstr "❌ У вас нет доступа к админской панели."
+
+msgid "admin_menu"
+msgstr "👑 Админ-панель HIT Casino"
+
+msgid "admin_stats"
+msgstr "📊 Статистика HIT Casino:\nИгроков: {users}\nВсего депозитов: {deposits}$\nВсего выигрышей: {wins}$"
+
+msgid "admin_payments"
+msgstr "💳 Ожидающие платежи:"
+
+msgid "admin_no_pending_payments"
+msgstr "Нет ожидающих платежей."
+
+msgid "admin_payment_confirmed"
+msgstr "Платёж подтверждён и пользователь уведомлён."
+
+msgid "admin_payment_rejected"
+msgstr "Платёж отклонён и пользователь уведомлён."
+
+msgid "payment_confirmed_by_admin"
+msgstr "Ваш платёж #{payment_id} подтверждён администратором. Сумма: {amount} фишек."
+
+msgid "payment_rejected_by_admin"
+msgstr "Ваш платёж #{payment_id} отклонён администратором."
+
+msgid "admin_enter_amount"
+msgstr "Введите сумму для платежа ID {payment_id}:"
+
+msgid "admin_amount_set"
+msgstr "Сумма обновлена для платежа {payment_id}: {amount} фишек."
+
+msgid "admin_need_amount"
+msgstr "Укажите сумму, прежде чем подтверждать платёж."
+
+msgid "admin_rtp"
+msgstr "🎰 Управление RTP"
+
+msgid "admin_enter_rtp"
+msgstr "Введите новое значение RTP для {game_type} (0.00-1.00):"
+
+msgid "admin_invalid_rtp"
+msgstr "Неверный формат RTP. Введите число от 0.00 до 1.00."
+
+msgid "admin_rtp_updated"
+msgstr "RTP для {game_type} обновлён на {value}"
+
+msgid "admin_promo"
+msgstr "🎁 Промокоды"
+
+msgid "admin_promo_none"
+msgstr "Нет активных промокодов."
+
+msgid "admin_enter_promo_data"
+msgstr "Введите промокод в формате: КОД СУММА МАКС_ИСПОЛЬЗОВАНИЙ"
+
+msgid "admin_invalid_promo"
+msgstr "Неверный формат. Введите: КОД СУММА МАКС_ИСПОЛЬЗОВАНИЙ"
+
+msgid "admin_promo_created"
+msgstr "Промокод {code} на {amount} фишек создан. Использований: {uses}"
+
+msgid "admin_promo_deleted"
+msgstr "Промокод {promo_id} удалён."
+
+msgid "admin_broadcast"
+msgstr "📢 Рассылка"
+
+msgid "admin_enter_broadcast_text"
+msgstr "Введите текст рассылки (HTML поддерживается):"
+
+msgid "admin_invalid_broadcast"
+msgstr "Текст рассылки не может быть пустым."
+
+msgid "admin_broadcast_started"
+msgstr "Запускаю рассылку..."
+
+msgid "admin_broadcast_complete"
+msgstr "Рассылка завершена: отправлено {sent}, ошибок {failed}."
+
+msgid "admin_close"
+msgstr "Закрыто."

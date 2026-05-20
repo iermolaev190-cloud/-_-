@@ -1,0 +1,53 @@
+# # ПРОЕКТ: файл исключений для git
+# Виртуальное окружение
+venv/
+env/
+ENV/
+
+# # ПРОЕКТ: Python файлы
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# # КОНФИГ: переменные окружения
+.env
+.env.local
+.env.*.local
+
+# # ПРОЕКТ: IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# # БД: локальные БД файлы (если используешь SQLite для тестов)
+*.db
+*.sqlite
+*.sqlite3
+
+# # ПРОЕКТ: логи
+*.log
+logs/
+
+# # МИГРАЦИИ: файлы версий (начнутся с цифр, автогенерируются)
+# alembic/versions/ должна быть в git для отслеживания истории миграций
+# но можешь добавить конкретные версии если нужно
