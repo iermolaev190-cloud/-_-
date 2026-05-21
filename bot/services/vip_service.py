@@ -2,7 +2,7 @@ from decimal import Decimal
 from loguru import logger
 from sqlalchemy import select
 
-from bot.database import get_async_session
+from sqlalchemy.ext.asyncio import AsyncSession
 from bot.models import User
 
 # # VIP: пороги VIP уровней
@@ -80,25 +80,24 @@ def get_vip_progress(total_deposits: Decimal) -> tuple[str, Decimal]:
     return get_vip_name(current + 1), remaining.quantize(Decimal('0.01'))
 
 
-async def update_user_vip(user_id: int) -> int:
+async def update_user_vip(session: AsyncSession, user_id: int) -> int:
     """# VIP: пересчитывает и сохраняет уровень VIP пользователя."""
-    async for session in get_async_session():
-        try:
-            stmt = select(User).where(User.user_id == user_id)
-            res = await session.execute(stmt)
-            user = res.scalar_one_or_none()
-            if not user:
-                logger.warning(f'# VIP: Пользователь {user_id} не найден для обновления VIP')
-                return 0
-
-            new_level = calculate_vip_level(user.total_deposits or Decimal('0.00'))
-            if user.vip_level != new_level:
-                old_level = user.vip_level
-                user.vip_level = new_level
-                await session.commit()
-                logger.info(f'# VIP: Уровень пользователя {user_id} изменён {old_level} -> {new_level}')
-            return new_level
-        except Exception as e:
-            await session.rollback()
-            logger.error(f'# VIP: Ошибка при обновлении VIP пользователя {user_id}: {e}')
+    try:
+        stmt = select(User).where(User.user_id == user_id)
+        res = await session.execute(stmt)
+        user = res.scalar_one_or_none()
+        if not user:
+            logger.warning(f'# VIP: Пользователь {user_id} не найден для обновления VIP')
             return 0
+
+        new_level = calculate_vip_level(user.total_deposits or Decimal('0.00'))
+        if user.vip_level != new_level:
+            old_level = user.vip_level
+            user.vip_level = new_level
+            await session.commit()
+            logger.info(f'# VIP: Уровень пользователя {user_id} изменён {old_level} -> {new_level}')
+        return new_level
+    except Exception as e:
+        await session.rollback()
+        logger.error(f'# VIP: Ошибка при обновлении VIP пользователя {user_id}: {e}')
+        return 0

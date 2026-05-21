@@ -1,209 +1,267 @@
 import random
 from decimal import Decimal
+from dataclasses import dataclass
 from typing import Optional
 from loguru import logger
-
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from bot.database import get_async_session, get_redis
-from bot.models import GameSession, RTPConfig, User
+from bot.database import get_redis
+from bot.models import GameSession, RTPConfig, User, GameResult
 from bot.services.vip_service import get_cashback_percent, get_draw_bonus_percent
 from bot.config import settings
 
 
-async def get_rtp(game_type: str) -> float:
+DEFAULT_MIN_COEFF = Decimal('1.10')
+DEFAULT_MAX_COEFF = Decimal('5.00')
+LOCK_EXPIRE_SECONDS = 5
+
+
+def _quantize_amount(value: Decimal) -> Decimal:
+    return value.quantize(Decimal('0.01'))
+
+
+async def get_rtp(session: AsyncSession, game_type: str) -> float:
     """
-    # RTP: получаем значение RTP из redis-кэша или из БД
-    # Ключ в redis: rtp:{game_type}
+    # RTP: получаем значение из Redis-кэша или из БД
     """
     redis = await get_redis()
     key = f'rtp:{game_type}'
-    val = await redis.get(key)
-    if val:
+    cached = await redis.get(key)
+    if cached:
         try:
-            return float(val)
+            return float(cached)
         except Exception:
             pass
 
-    async for session in get_async_session():
-        stmt = select(RTPConfig).where(RTPConfig.game_type == game_type)
-        res = await session.execute(stmt)
-        cfg = res.scalar_one_or_none()
-        if cfg:
-            rtp = float(cfg.rtp)
-            await redis.set(key, str(rtp), ex=60)
-            return rtp
+    stmt = select(RTPConfig).where(RTPConfig.game_type == game_type)
+    res = await session.execute(stmt)
+    cfg = res.scalar_one_or_none()
+    if cfg:
+        rtp_value = float(cfg.rtp)
+        if rtp_value <= 1.0:
+            rtp_value *= 100.0
+        await redis.set(key, str(rtp_value), ex=60)
+        return rtp_value
 
-    # default
     return float(settings.RTP_DEFAULT)
 
 
-async def update_rtp(game_type: str, new_rtp: float) -> None:
+async def update_rtp(session: AsyncSession, game_type: str, new_rtp: float) -> None:
     """
     # RTP: обновляем значение в БД и сбрасываем кэш
     """
-    async for session in get_async_session():
-        stmt = select(RTPConfig).where(RTPConfig.game_type == game_type)
-        res = await session.execute(stmt)
-        cfg = res.scalar_one_or_none()
-        if cfg:
-            cfg.rtp = float(new_rtp)
-        else:
-            cfg = RTPConfig(game_type=game_type, rtp=float(new_rtp))
-            session.add(cfg)
-        await session.commit()
+    stmt = select(RTPConfig).where(RTPConfig.game_type == game_type)
+    res = await session.execute(stmt)
+    cfg = res.scalar_one_or_none()
+    if cfg:
+        cfg.rtp = float(new_rtp)
+    else:
+        cfg = RTPConfig(game_type=game_type, rtp=float(new_rtp))
+        session.add(cfg)
+    await session.commit()
 
     redis = await get_redis()
     await redis.delete(f'rtp:{game_type}')
     logger.info(f'# RTP: Обновлён RTP для {game_type} -> {new_rtp}')
 
 
-async def place_bet(user_id: int, game_type: str, bet_amount: Decimal) -> Optional[GameSession]:
+async def place_bet(session: AsyncSession, user_id: int, game_type: str, bet_amount: Decimal) -> dict:
     """
-    # СТАВКА: размещает ставку, блокирует пользователя через Redis и списывает баланс в транзакции
-    # ВАЖНО: возвращает созданную GameSession
+    # СТАВКА: размещает ставку, блокирует пользователя через Redis и списывает баланс
     """
-    if bet_amount <= 0:
-        return None
+    bet_amount = _quantize_amount(bet_amount)
+    if bet_amount <= Decimal('0.00'):
+        return {'success': False, 'error': 'invalid_amount'}
 
     redis = await get_redis()
     lock_key = f'lock:bet:{user_id}'
-    got = await redis.set(lock_key, '1', nx=True, ex=5)
-    if not got:
-        # уже есть активная ставка
-        return None
+    acquired = await redis.set(lock_key, '1', nx=True, ex=LOCK_EXPIRE_SECONDS)
+    if not acquired:
+        return {'success': False, 'error': 'concurrent_bet'}
 
     try:
-        async for session in get_async_session():
-            # находим пользователя и блокируем строку
+        async with session.begin():
             stmt = select(User).where(User.user_id == user_id).with_for_update()
-            res = await session.execute(stmt)
-            user = res.scalar_one_or_none()
+            result = await session.execute(stmt)
+            user = result.scalar_one_or_none()
             if not user:
-                return None
+                return {'success': False, 'error': 'user_not_found'}
 
-            bal = Decimal(user.balance or Decimal('0.00'))
-            if bet_amount > bal:
-                return None
+            balance = _quantize_amount(Decimal(user.balance or Decimal('0.00')))
+            if bet_amount > balance:
+                return {'success': False, 'error': 'insufficient_balance'}
 
-            # списываем сумму
-            user.balance = (bal - bet_amount).quantize(Decimal('0.01'))
+            user.balance = _quantize_amount(balance - bet_amount)
+            session.add(user)
 
-            # создаём GameSession
-            gs = GameSession(
+            game_session = GameSession(
                 user_id=user.id,
                 game_type=game_type,
                 bet_amount=bet_amount,
             )
-            session.add(gs)
-            await session.commit()
-            await session.refresh(gs)
-            logger.info(f'# СТАВКИ: Пользователь {user_id} разместил ставку {bet_amount} на {game_type} (session {gs.id})')
-            return gs
+            session.add(game_session)
 
+        await session.refresh(game_session)
+        logger.info(
+            f'# ИГРЫ: Пользователь {user_id} разместил ставку {bet_amount} на {game_type} (session {game_session.id})'
+        )
+        return {
+            'success': True,
+            'session_id': game_session.id,
+            'game_session': game_session,
+        }
     finally:
-        # снимаем блокировку
         await redis.delete(lock_key)
 
 
-async def resolve_bet(session_id: int) -> Optional[GameSession]:
+async def resolve_bet(session: AsyncSession, session_id: int) -> dict:
     """
-    # РЕЗОЛЬВ: рассчитывает исход раунда по RTP и возвращает обновлённую GameSession
+    # РЕЗОЛЬВ: рассчитывает исход раунда по RTP и обновляет баланс пользователя
     """
-    async for session in get_async_session():
-        stmt = select(GameSession).where(GameSession.id == session_id)
-        res = await session.execute(stmt)
-        gs = res.scalar_one_or_none()
-        if not gs:
-            return None
+    async with session.begin():
+        stmt = select(GameSession).where(GameSession.id == session_id).with_for_update()
+        result = await session.execute(stmt)
+        game_session = result.scalar_one_or_none()
+        if not game_session:
+            return {'success': False, 'error': 'session_not_found'}
 
-        # если уже решено — возвращаем
-        if gs.result is not None:
-            return gs
+        if game_session.result is not None:
+            stmt_user = select(User).where(User.id == game_session.user_id).with_for_update()
+            user_res = await session.execute(stmt_user)
+            user = user_res.scalar_one_or_none()
+            balance = _quantize_amount(Decimal(user.balance or Decimal('0.00'))) if user else Decimal('0.00')
+            win_amount = _quantize_amount(Decimal(game_session.win_amount or Decimal('0.00')))
+            return {
+                'success': True,
+                'game_session': game_session,
+                'win_amount': win_amount,
+                'balance': balance,
+            }
 
-        # получаем rtp
-        rtp = await get_rtp(gs.game_type)
-
-        # получаем VIP уровень пользователя
-        user_stmt = select(User).where(User.id == gs.user_id)
-        user_res = await session.execute(user_stmt)
+        rtp = await get_rtp(session, game_session.game_type)
+        stmt_user = select(User).where(User.id == game_session.user_id).with_for_update()
+        user_res = await session.execute(stmt_user)
         user = user_res.scalar_one_or_none()
-        vip_level = int(user.vip_level or 0) if user else 0
+        if not user:
+            return {'success': False, 'error': 'user_not_found'}
 
-        # сначала шанс ничьи 2%
-        draw_chance = 0.02
-        roll = random.random()
-        result = 'lose'
+        vip_level = int(user.vip_level or 0)
+        draw_bonus_percent = get_draw_bonus_percent(vip_level)
+        cashback_percent = get_cashback_percent(vip_level)
+
+        rtp_percent = Decimal(str(rtp))
+        bet_amount = _quantize_amount(Decimal(game_session.bet_amount))
+        draw_chance = Decimal('0.02')
+        win_probability = min(
+            Decimal('0.40'),
+            max(
+                Decimal('0.15'),
+                (rtp_percent - Decimal('50.0')) / Decimal('200.0') + Decimal('0.18'),
+            )
+        )
+        draw_amount = _quantize_amount(bet_amount * Decimal(draw_bonus_percent) / Decimal('100'))
+
+        lost_return = (Decimal('1.0') - draw_chance - win_probability) * (bet_amount * Decimal(cashback_percent) / Decimal('100'))
+        expected_return = bet_amount * rtp_percent / Decimal('100')
+        expected_draw_return = draw_chance * draw_amount
+        remaining_return = max(Decimal('0.00'), expected_return - expected_draw_return - lost_return)
+
+        roll = Decimal(str(random.random()))
+        result_type = GameResult.LOSE
         win_amount = Decimal('0.00')
 
         if roll < draw_chance:
-            result = 'draw'
-            bonus_percent = get_draw_bonus_percent(vip_level)
-            win_amount = (Decimal(gs.bet_amount) * bonus_percent / Decimal('100')).quantize(Decimal('0.01'))
+            result_type = GameResult.DRAW
+            win_amount = draw_amount
+        elif roll < draw_chance + win_probability:
+            result_type = GameResult.WIN
+            average_coeff = (
+                remaining_return / (win_probability * bet_amount)
+                if win_probability > Decimal('0.00')
+                else DEFAULT_MIN_COEFF
+            )
+            average_coeff = max(DEFAULT_MIN_COEFF, min(DEFAULT_MAX_COEFF, average_coeff))
+            coeff_min = max(DEFAULT_MIN_COEFF, average_coeff * Decimal('0.85'))
+            coeff_max = min(DEFAULT_MAX_COEFF, average_coeff * Decimal('1.25'))
+            coeff = Decimal(str(random.uniform(float(coeff_min), float(coeff_max)))).quantize(Decimal('0.01'))
+            win_amount = _quantize_amount(bet_amount * coeff)
         else:
-            # новое случайное число для RTP
-            r = random.random()
-            if r < rtp:
-                result = 'win'
-                # коэффициент из эксп. распределения с матожиданием 1/rtp
-                coeff = max(0.1, min(50.0, random.expovariate(rtp)))
-                amt = Decimal(gs.bet_amount) * Decimal(str(coeff))
-                win_amount = amt.quantize(Decimal('0.01'))
-            else:
-                result = 'lose'
-                cashback = (Decimal(gs.bet_amount) * get_cashback_percent(vip_level) / Decimal('100')).quantize(Decimal('0.01'))
-                win_amount = cashback
-                if cashback > 0:
-                    logger.info(f'# КЭШБЭК: Пользователь {gs.user_id} получил кэшбэк {cashback} фишек при проигрыше')
+            result_type = GameResult.LOSE
+            win_amount = _quantize_amount(bet_amount * Decimal(cashback_percent) / Decimal('100'))
+            if win_amount > Decimal('0.00'):
+                logger.info(
+                    f'# БАЛАНС: Пользователь {game_session.user_id} получил кэшбэк {win_amount} при проигрыше'
+                )
 
-        # обновляем сессию
-        gs.result = result
-        gs.win_amount = win_amount
-        gs.rtp_applied = float(rtp)
-        session.add(gs)
+        game_session.result = result_type
+        game_session.win_amount = win_amount
+        game_session.rtp_applied = float(rtp)
+        session.add(game_session)
 
-        if user and win_amount > 0:
-            user.balance = (Decimal(user.balance or Decimal('0.00')) + win_amount).quantize(Decimal('0.01'))
+        if win_amount > Decimal('0.00'):
+            current_balance = _quantize_amount(Decimal(user.balance or Decimal('0.00')))
+            user.balance = _quantize_amount(current_balance + win_amount)
             session.add(user)
 
-        await session.commit()
-        logger.info(f'# ИГРЫ: Сессия {session_id} resolved: {result}, win {win_amount}, rtp {rtp}, vip {vip_level}')
-        return gs
+        balance = _quantize_amount(Decimal(user.balance or Decimal('0.00')))
+
+    logger.info(
+        f'# ИГРЫ: Сессия {session_id} resolved: {game_session.result.value}, win {win_amount}, rtp {rtp}, vip {vip_level}'
+    )
+    return {
+        'success': True,
+        'game_session': game_session,
+        'win_amount': win_amount,
+        'balance': balance,
+    }
 
 
-async def get_active_session(user_id: int, game_type: str) -> Optional[GameSession]:
+async def get_active_session(session: AsyncSession, user_id: int, game_type: str) -> dict:
     """
-    # ИГРЫ: ищет последнюю незавершённую игровую сессию для пользователя и game_type
+    # ИГРЫ: ищет незавершённую игровую сессию для пользователя
     """
-    async for session in get_async_session():
-        stmt = select(GameSession).join(User).where(
+    stmt = (
+        select(GameSession)
+        .join(User)
+        .where(
             User.user_id == user_id,
             GameSession.game_type == game_type,
-            GameSession.result == None,
-        ).order_by(GameSession.created_at.desc())
-        res = await session.execute(stmt)
-        return res.scalar_one_or_none()
+            GameSession.result.is_(None),
+        )
+        .order_by(GameSession.created_at.desc())
+    )
+    result = await session.execute(stmt)
+    game_session = result.scalar_one_or_none()
+    if not game_session:
+        return {'success': False, 'error': 'active_session_not_found'}
+    return {'success': True, 'game_session': game_session}
 
 
-async def cancel_bet(session_id: int) -> bool:
+async def cancel_bet(session: AsyncSession, session_id: int) -> dict:
     """
-    # ИГРЫ: откатывает ставку, если игра не запустилась
+    # ИГРЫ: откатывает неиспользованную ставку и возвращает сумму на баланс
     """
-    async for session in get_async_session():
-        stmt = select(GameSession).where(GameSession.id == session_id)
-        res = await session.execute(stmt)
-        gs = res.scalar_one_or_none()
-        if not gs or gs.result is not None:
-            return False
+    async with session.begin():
+        stmt = select(GameSession).where(GameSession.id == session_id).with_for_update()
+        result = await session.execute(stmt)
+        game_session = result.scalar_one_or_none()
+        if not game_session:
+            return {'success': False, 'error': 'session_not_found'}
+        if game_session.result is not None:
+            return {'success': False, 'error': 'already_resolved'}
 
-        user_stmt = select(User).where(User.id == gs.user_id).with_for_update()
+        user_stmt = select(User).where(User.id == game_session.user_id).with_for_update()
         user_res = await session.execute(user_stmt)
         user = user_res.scalar_one_or_none()
         if not user:
-            return False
+            return {'success': False, 'error': 'user_not_found'}
 
-        user.balance = (Decimal(user.balance or Decimal('0.00')) + Decimal(gs.bet_amount)).quantize(Decimal('0.01'))
-        await session.delete(gs)
-        await session.commit()
-        logger.info(f'# ИГРЫ: Ставка session {session_id} отменена и возвращена на баланс пользователя {user.user_id}')
-        return True
+        refunded = _quantize_amount(Decimal(game_session.bet_amount))
+        user.balance = _quantize_amount(Decimal(user.balance or Decimal('0.00')) + refunded)
+        await session.delete(game_session)
+
+    logger.info(
+        f'# ИГРЫ: Ставка session {session_id} отменена, возвращено {refunded} на баланс пользователя {user.user_id}'
+    )
+    return {'success': True, 'refunded_amount': refunded}

@@ -12,7 +12,6 @@ from aiogram.exceptions import TelegramAPIError
 from sqlalchemy import select, func
 
 from bot.config import settings
-from bot.database import get_async_session
 from bot.models import User, ReferralReward
 from bot.keyboards import (
     get_referral_menu,
@@ -66,7 +65,8 @@ async def handle_referral_stats(query: CallbackQuery, _: callable, **kwargs):
     user_id = query.from_user.id
     
     try:
-        async for session in get_async_session():
+        from bot.database import async_session
+        async with async_session() as session:
             # # РЕФЕРАЛЫ: получаем данные пользователя
             stmt = select(User).where(User.user_id == user_id)
             result = await session.execute(stmt)
@@ -143,7 +143,8 @@ async def handle_referral_invite(query: CallbackQuery, _: callable, **kwargs):
     user_id = query.from_user.id
     
     try:
-        async for session in get_async_session():
+        from bot.database import async_session
+        async with async_session() as session:
             stmt = select(User).where(User.user_id == user_id)
             result = await session.execute(stmt)
             user = result.scalar_one_or_none()
@@ -195,7 +196,8 @@ async def handle_referral_copy(query: CallbackQuery, _: callable, **kwargs):
     user_id = query.from_user.id
     
     try:
-        async for session in get_async_session():
+        from bot.database import async_session
+        async with async_session() as session:
             stmt = select(User).where(User.user_id == user_id)
             result = await session.execute(stmt)
             user = result.scalar_one_or_none()

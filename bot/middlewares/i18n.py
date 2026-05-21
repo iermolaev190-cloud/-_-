@@ -1,16 +1,16 @@
-# ЛОКАЛИЗАЦИЯ: middleware для определения языка пользователя и загрузки переводов
-
+﻿# ЛОКАЛИЗАЦИЯ: middleware для определения языка пользователя и загрузки переводов
 import ast
-import os
+import asyncio
 import gettext
-from typing import Callable, Dict, Any, Awaitable
+import io
 from pathlib import Path
+from typing import Any, Awaitable, Callable, Dict
 
 from aiogram import BaseMiddleware
 from aiogram.types import Message, CallbackQuery
 from loguru import logger
 
-from bot.database import get_async_session
+from bot.database import async_session, get_redis
 from bot.models import User
 from sqlalchemy import select
 
@@ -34,86 +34,81 @@ class I18nMiddleware(BaseMiddleware):
     # ЛОКАЛИЗАЦИЯ: middleware для работы с gettext переводами.
     Загружает языковые файлы для каждого пользователя и передает функцию _() в data.
     """
-    
+
     def __init__(self):
         super().__init__()
-        # # ЛОКАЛИЗАЦИЯ: директория с переводами
         self.locales_dir = Path(__file__).parent.parent / 'locales'
-        # # ЛОКАЛИЗАЦИЯ: кэш загруженных переводов (язык -> translation object)
         self.translations_cache: Dict[str, gettext.GNUTranslations] = {}
-        # # ЛОКАЛИЗАЦИЯ: язык по умолчанию
         self.default_lang = 'ru'
-    
+
     async def __call__(
         self,
         handler: Callable[[Any, Dict[str, Any]], Awaitable[Any]],
         event: Message | CallbackQuery,
-        data: Dict[str, Any]
+        data: Dict[str, Any],
     ) -> Any:
-        """
-        # ЛОКАЛИЗАЦИЯ: вызывается перед каждым хендлером
-        """
-        if isinstance(event, Message):
-            user_id = event.from_user.id
-        elif isinstance(event, CallbackQuery):
+        if isinstance(event, (Message, CallbackQuery)):
             user_id = event.from_user.id
         else:
             user_id = None
-        
+
         user_lang = await self._get_user_language(user_id)
-        translation = self._load_translation(user_lang)
+        translation = await self._load_translation(user_lang)
         if isinstance(translation, gettext.NullTranslations) and user_lang != self.default_lang:
-            translation = self._load_translation(self.default_lang)
+            translation = await self._load_translation(self.default_lang)
 
         data['_'] = translation.gettext
         data['user_lang'] = user_lang
         data['user_id'] = user_id
-        
+
         return await handler(event, data)
-    
+
     async def _get_user_language(self, user_id: int | None) -> str:
-        """
-        # ЛОКАЛИЗАЦИЯ: получить язык пользователя из БД или вернуть default
-        """
         if user_id is None:
             return self.default_lang
-        
+
         try:
-            async for session in get_async_session():
-                stmt = select(User).where(User.user_id == user_id)
+            redis = await get_redis()
+            cache_key = f'user:lang:{user_id}'
+            cached_lang = await redis.get(cache_key)
+            if cached_lang:
+                return cached_lang
+
+            async with async_session() as session:
+                stmt = select(User.language).where(User.user_id == user_id)
                 result = await session.execute(stmt)
-                user = result.scalar_one_or_none()
-                return user.language if user else self.default_lang
+                language = result.scalar_one_or_none()
+
+            language = language if language in ('ru', 'en') else self.default_lang
+            await redis.set(cache_key, language, ex=86400)
+            return language
         except Exception as e:
             logger.error(f'# ЛОКАЛИЗАЦИЯ: Ошибка при получении языка пользователя {user_id}: {e}')
             return self.default_lang
-    
-    def _load_translation(self, lang: str) -> gettext.GNUTranslations:
-        """
-        # ЛОКАЛИЗАЦИЯ: загрузить объект переводов для языка (кэшируется)
-        """
+
+    async def _load_translation(self, lang: str) -> gettext.GNUTranslations:
         if lang in self.translations_cache:
             return self.translations_cache[lang]
-        
+
         try:
-            translations = self._load_translations_from_po_or_mo(lang)
-            self.translations_cache[lang] = translations
-            return translations
+            translation = await self._load_translations_from_po_or_mo(lang)
+            self.translations_cache[lang] = translation
+            return translation
         except Exception as e:
             logger.error(f'# ЛОКАЛИЗАЦИЯ: Ошибка при загрузке переводов {lang}: {e}')
             return gettext.NullTranslations()
 
-    def _load_translations_from_po_or_mo(self, lang: str) -> gettext.GNUTranslations:
+    async def _load_translations_from_po_or_mo(self, lang: str) -> gettext.GNUTranslations:
         mo_file = self.locales_dir / lang / 'LC_MESSAGES' / 'bot.mo'
-        if mo_file.exists():
-            with open(mo_file, 'rb') as f:
-                translation = gettext.GNUTranslations(f)
+        if await asyncio.to_thread(mo_file.exists):
+            mo_bytes = await asyncio.to_thread(mo_file.read_bytes)
+            translation = await asyncio.to_thread(gettext.GNUTranslations, io.BytesIO(mo_bytes))
             logger.info(f'# ЛОКАЛИЗАЦИЯ: Загружены .mo переводы для языка {lang}')
             return translation
 
         po_file = self.locales_dir / lang / 'LC_MESSAGES' / 'bot.po'
-        if po_file.exists():
-            mapping = self._parse_po_file(po_file)
+        if await asyncio.to_thread(po_file.exists):
+            mapping = await asyncio.to_thread(self._parse_po_file_sync, po_file)
             logger.info(f'# ЛОКАЛИЗАЦИЯ: Загружены .po переводы для языка {lang}')
             return PoTranslations(mapping)
 
@@ -121,7 +116,7 @@ class I18nMiddleware(BaseMiddleware):
         return gettext.NullTranslations()
 
     @staticmethod
-    def _parse_po_file(po_file: Path) -> Dict[str, str]:
+    def _parse_po_file_sync(po_file: Path) -> Dict[str, str]:
         translations: Dict[str, str] = {}
         current_msgid = None
         current_msgstr = None
@@ -160,43 +155,3 @@ class I18nMiddleware(BaseMiddleware):
         if current_msgid is not None and current_msgstr is not None:
             translations[current_msgid] = current_msgstr
         return translations
-
-
-# # ЛОКАЛИЗАЦИЯ: ИНСТРУКЦИЯ ПО КОМПИЛЯЦИИ ПЕРЕВОДОВ
-"""
-# ЛОКАЛИЗАЦИЯ: КАК СКОМПИЛИРОВАТЬ .po в .mo:
-
-# Установи gettext:
-# На macOS: brew install gettext
-# На Linux: apt-get install gettext
-# На Windows: загрузи с https://mlocati.github.io/articles/gettext-iconv-windows.html
-
-# Или через Python (рекомендуется):
-pip install polib
-
-# Используй msgfmt (встроен в gettext):
-msgfmt bot/locales/ru/LC_MESSAGES/bot.po -o bot/locales/ru/LC_MESSAGES/bot.mo
-msgfmt bot/locales/en/LC_MESSAGES/bot.po -o bot/locales/en/LC_MESSAGES/bot.mo
-
-# Или напиши Python скрипт (create_locale_script.py):
-```python
-import polib
-import os
-
-def compile_po_to_mo():
-    locales_dir = 'bot/locales'
-    for lang_dir in os.listdir(locales_dir):
-        po_file = os.path.join(locales_dir, lang_dir, 'LC_MESSAGES', 'bot.po')
-        mo_file = os.path.join(locales_dir, lang_dir, 'LC_MESSAGES', 'bot.mo')
-        
-        if os.path.exists(po_file):
-            po = polib.pofile(po_file)
-            po.save_as_mofile(mo_file)
-            print(f'Compiled {po_file} -> {mo_file}')
-
-if __name__ == '__main__':
-    compile_po_to_mo()
-```
-
-# Запусти: python create_locale_script.py
-"""

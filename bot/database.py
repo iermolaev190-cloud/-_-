@@ -1,41 +1,35 @@
 # БД: асинхронное подключение к PostgreSQL и Redis
-import sys
-print('🤖 DATABASE: Импорт модуля database начался', file=sys.stderr, flush=True)
-
 import redis.asyncio as aioredis
-from sqlalchemy.ext.asyncio import (
-    create_async_engine,
-    AsyncSession,
-    async_sessionmaker,
-)
+from loguru import logger
+from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.pool import NullPool
 
 from bot.config import settings
-print(f'🤖 DATABASE: Конфиг загружен (DATABASE_URL={settings.DATABASE_URL[:30]}...)', file=sys.stderr, flush=True)
 
-# # БД: асинхронный движок SQLAlchemy с поддержкой asyncpg
-print('🤖 DATABASE: Создание SQLAlchemy engine...', file=sys.stderr, flush=True)
+logger.info('# БД: Инициализация модуля database началась')
+engine_kwargs = {
+    'echo': False,
+    'future': True,
+}
+if getattr(settings, 'DEBUG', False):
+    engine_kwargs['poolclass'] = NullPool
+    logger.info('# БД: DEBUG=True, используется NullPool')
+
+logger.info('# БД: Создание SQLAlchemy engine...')
 engine = create_async_engine(
     settings.DATABASE_URL,
-    echo=False,  # # БД: установи True для отладки SQL-запросов
-    poolclass=NullPool,  # # БД: отключаем пул соединений для простоты на стадии разработки
-    future=True,
+    **engine_kwargs,
 )
-print('🤖 DATABASE: SQLAlchemy engine создан ✓', file=sys.stderr, flush=True)
+logger.info('# БД: SQLAlchemy engine создан ✓')
 
-# # БД: асинхронный sessionmaker для создания сессий
-print('🤖 DATABASE: Создание async_sessionmaker...', file=sys.stderr, flush=True)
 async_session = async_sessionmaker(
     engine,
     class_=AsyncSession,
     expire_on_commit=False,
 )
-print('🤖 DATABASE: async_sessionmaker создан ✓', file=sys.stderr, flush=True)
+logger.info('# БД: async_sessionmaker создан ✓')
 
-# # БД: глобальный Redis клиент
 redis_client: aioredis.Redis | None = None
-
-print('🤖 DATABASE: Модуль database полностью инициализирован ✓', file=sys.stderr, flush=True)
 
 
 async def get_async_session() -> AsyncSession:
@@ -57,6 +51,7 @@ async def init_redis() -> None:
         encoding='utf-8',
         decode_responses=True,
     )
+    logger.info('# БД: Redis подключение инициализировано ✓')
 
 
 async def close_redis() -> None:
@@ -66,6 +61,7 @@ async def close_redis() -> None:
     global redis_client
     if redis_client:
         await redis_client.close()
+        logger.info('# БД: Redis подключение закрыто ✓')
 
 
 async def get_redis() -> aioredis.Redis:
@@ -83,11 +79,9 @@ async def create_all() -> None:
     # БД: создать все таблицы в БД на основе моделей из models.py.
     Вызывается при старте бота.
     """
-    # # БД: импортируем Base из models для получения всех метаданных
     from bot.models import Base
-    
+
     async with engine.begin() as conn:
-        # # БД: создаём все таблицы, если их ещё нет
         await conn.run_sync(Base.metadata.create_all)
 
 
@@ -96,3 +90,4 @@ async def close_db() -> None:
     # БД: закрыть подключение к БД при завершении бота
     """
     await engine.dispose()
+    logger.info('# БД: SQLAlchemy engine отключён ✓')

@@ -3,12 +3,12 @@ from pathlib import Path
 from typing import Optional
 
 from aiogram import Bot
-from aiogram.types import InputFile, Message
+from aiogram.types import FSInputFile, Message
 from loguru import logger
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.config import settings
-from bot.database import get_async_session
 from bot.models import GameSession, User
 from bot.utils.file_ids import RESULT_PHOTOS
 
@@ -58,7 +58,7 @@ async def load_result_photo_ids(bot: Bot) -> None:
                 try:
                     if not admin_chat:
                         break
-                    photo = InputFile(path=str(file_path))
+                    photo = FSInputFile(path=str(file_path))
                     message = await bot.send_photo(chat_id=admin_chat, photo=photo, caption=f'load {key}')
                     RESULT_PHOTOS[key] = message.photo[-1].file_id
                     await message.delete()
@@ -70,7 +70,7 @@ async def load_result_photo_ids(bot: Bot) -> None:
                     break
 
 
-async def publish_result(bot: Bot, session: GameSession) -> Optional[Message]:
+async def publish_result(bot: Bot, db_session: AsyncSession, session: GameSession) -> Optional[Message]:
     """
     # КАНАЛ: публикует результат игровой сессии в публичный канал.
     """
@@ -79,13 +79,11 @@ async def publish_result(bot: Bot, session: GameSession) -> Optional[Message]:
         return None
 
     username = None
-    async for db in get_async_session():
-        stmt = select(User).where(User.id == session.user_id)
-        result = await db.execute(stmt)
-        user = result.scalar_one_or_none()
-        if user:
-            username = getattr(user, 'username', None) or f'@{user.user_id}'
-            break
+    stmt = select(User).where(User.id == session.user_id)
+    result = await db_session.execute(stmt)
+    user = result.scalar_one_or_none()
+    if user:
+        username = getattr(user, 'username', None) or f'@{user.user_id}'
 
     if not username:
         username = f'Игрок {session.user_id}'

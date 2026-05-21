@@ -1,32 +1,29 @@
-# ОСНОВНОЕ: точка входа бота, инициализация Aiogram, ASGI приложение и вебхук
+﻿# ОСНОВНОЕ: точка входа бота, инициализация Aiogram, ASGI приложение и вебхук
 import logging
-import sys
-
 from aiohttp import web
-from aiogram import Bot, Dispatcher
+from aiogram import BaseMiddleware, Bot, Dispatcher
+from aiogram.types import CallbackQuery, Message
 from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 from loguru import logger
 
-print('🤖 BOT MAIN: Импорт bot.main начался', file=sys.stderr, flush=True)
-
 from bot.config import settings
-print(f'🤖 BOT MAIN: Конфиг загружен (PORT={settings.PORT})', file=sys.stderr, flush=True)
 from bot.database import (
+    async_session,
     create_all,
+    get_redis,
     init_redis,
     close_redis,
     close_db,
-    get_async_session,
 )
 from bot.models import RTPConfig
 from sqlalchemy import select
 
 # # ОСНОВНОЕ: удалить дефолтные логгеры
-logging.getLogger("aiogram").setLevel(logging.WARNING)
-logging.getLogger("aiohttp").setLevel(logging.WARNING)
+logging.getLogger('aiogram').setLevel(logging.WARNING)
+logging.getLogger('aiohttp').setLevel(logging.WARNING)
 
-# ОСНОВНОЕ: настройка логирования через loguru
 import sys
+
 logger.remove()
 logger.add(
     sys.stderr,
@@ -35,28 +32,70 @@ logger.add(
     enqueue=True,
 )
 
+logger.info('# ОСНОВНОЕ: bot.main импортируется и инициализируется')
+logger.info(f'# ОСНОВНОЕ: Конфиг загружен (PORT={settings.PORT})')
+
 bot = None
 dp = None
 _app_initialized = False
 
 
+class ThrottlingMiddleware(BaseMiddleware):
+    """# ОСНОВНОЕ: middleware для защиты от флуда игровых callback-запросов."""
+
+    def __init__(self, limit_seconds: float = 1.5):
+        super().__init__()
+        self.limit_seconds = limit_seconds
+
+    @staticmethod
+    def _build_rate_key(user_id: int, handler_name: str) -> str:
+        return f'rate_limit:{user_id}:{handler_name}'
+
+    @staticmethod
+    def _is_game_callback(event: Message | CallbackQuery) -> bool:
+        if isinstance(event, CallbackQuery):
+            data = event.data or ''
+            return data.startswith(('select_game:', 'bet_amount:', 'game_over:'))
+        return False
+
+    async def __call__(self, handler, event, data):
+        user_id = None
+        if isinstance(event, (Message, CallbackQuery)):
+            user_id = event.from_user.id
+
+        if user_id is None or not self._is_game_callback(event):
+            return await handler(event, data)
+
+        try:
+            redis = await get_redis()
+            rate_key = self._build_rate_key(user_id, handler.__name__)
+            acquired = await redis.set(rate_key, '1', nx=True, px=int(self.limit_seconds * 1000))
+            if not acquired:
+                await event.answer('⏳ Не спамь! Подожди немного.', show_alert=True)
+                return
+        except Exception as e:
+            logger.warning(f'# ОСНОВНОЕ: Не удалось применить ThrottlingMiddleware: {e}')
+
+        return await handler(event, data)
+
+
 async def on_startup():
     logger.info('# ОСНОВНОЕ: Инициализация бота...')
-    
+
     try:
         await create_all()
         logger.success('# БД: Таблицы успешно созданы/проверены')
     except Exception as e:
         logger.error(f'# БД: Ошибка при создании таблиц: {e}')
         raise
-    
+
     try:
         await init_redis()
         logger.success('# ОСНОВНОЕ: Redis подключен')
     except Exception as e:
         logger.error(f'# ОСНОВНОЕ: Ошибка при подключении к Redis: {e}')
         raise
-    
+
     if not settings.BOT_USERNAME:
         try:
             me = await bot.get_me()
@@ -88,31 +127,31 @@ async def on_startup():
     except Exception as e:
         logger.error(f'# ОСНОВНОЕ: Ошибка при установке вебхука: {e}')
         raise
-    
+
     logger.success('# ОСНОВНОЕ: Бот полностью инициализирован')
 
 
 async def on_shutdown():
     logger.info('# ОСНОВНОЕ: Завершение работы бота...')
-    
+
     try:
         await close_redis()
         logger.success('# ОСНОВНОЕ: Redis отключен')
     except Exception as e:
         logger.error(f'# ОСНОВНОЕ: Ошибка при отключении Redis: {e}')
-    
+
     try:
         await close_db()
         logger.success('# ОСНОВНОЕ: БД отключена')
     except Exception as e:
         logger.error(f'# ОСНОВНОЕ: Ошибка при отключении БД: {e}')
-    
+
     logger.success('# ОСНОВНОЕ: Бот остановлен')
 
 
 async def _init_rtp_config():
-    async for session in get_async_session():
-        try:
+    async with async_session() as session:
+        async with session.begin():
             game_types = ['slots', 'darts', 'dice', 'blackjack']
             for game_type in game_types:
                 stmt = select(RTPConfig).where(RTPConfig.game_type == game_type)
@@ -121,21 +160,12 @@ async def _init_rtp_config():
                 if not config:
                     session.add(RTPConfig(game_type=game_type, rtp=settings.RTP_DEFAULT))
                     logger.info(f'# ОСНОВНОЕ: Создана RTP конфигурация для {game_type}: {settings.RTP_DEFAULT}')
-            await session.commit()
-        except Exception as e:
-            await session.rollback()
-            logger.error(f'# ОСНОВНОЕ: Ошибка при инициализации RTP конфигурации: {e}')
-            raise
 
 
 def create_app():
     global bot, dp, _app_initialized
-    
-    print('🤖 BOT MAIN: create_app() вызвана', file=sys.stderr, flush=True)
-    
-    # # ОСНОВНОЕ: гарантируем, что инициализация происходит только один раз
+
     if _app_initialized:
-        print('🤖 BOT MAIN: app уже инициализировано, возвращаю существующее', file=sys.stderr, flush=True)
         logger.warning('# ОСНОВНОЕ: app уже инициализировано')
         if bot is None or dp is None:
             raise RuntimeError('# ОСНОВНОЕ: Bot или Dispatcher не инициализированы')
@@ -145,16 +175,14 @@ def create_app():
         return app
 
     _app_initialized = True
-    print('🤖 BOT MAIN: Инициализирую бота и диспатчер', file=sys.stderr, flush=True)
-    
-    # # ОСНОВНОЕ: создаём бота и диспатчер с FSM storage
+    logger.info('# ОСНОВНОЕ: Инициализирую бота и диспатчер')
+
     from aiogram.fsm.storage.memory import MemoryStorage
-    
+
     bot = Bot(token=settings.BOT_TOKEN)
     storage = MemoryStorage()
     dp = Dispatcher(storage=storage)
 
-    # # ОСНОВНОЕ: ленивый импорт middlewares и роутеров
     from bot.middlewares.i18n import I18nMiddleware
     from bot.handlers.user import user_router
     from bot.handlers.referral import referral_router
@@ -163,22 +191,21 @@ def create_app():
     from bot.handlers.admin import admin_router
     from bot.services.payment_service import handle_crypto_pay_webhook
 
-    # # ОСНОВНОЕ: регистрируем middlewares
+    throttling_middleware = ThrottlingMiddleware()
+    dp.message.middleware(throttling_middleware)
+    dp.callback_query.middleware(throttling_middleware)
     dp.message.middleware(I18nMiddleware())
     dp.callback_query.middleware(I18nMiddleware())
 
-    # # ОСНОВНОЕ: регистрируем роутеры
     dp.include_router(user_router)
     dp.include_router(referral_router)
     dp.include_router(payments_router)
     dp.include_router(games_router)
     dp.include_router(admin_router)
 
-    # # ОСНОВНОЕ: регистрируем обработчики старта и остановки
     dp.startup.register(on_startup)
     dp.shutdown.register(on_shutdown)
 
-    # # ОСНОВНОЕ: создаём aiohttp веб-приложение и регистрируем webhook-хендлер
     app = web.Application()
     app.router.add_post('/crypto-pay', handle_crypto_pay_webhook)
     SimpleRequestHandler(dispatcher=dp, bot=bot).register(app, path=settings.WEBHOOK_PATH)
@@ -188,12 +215,11 @@ def create_app():
     return app
 
 
-# # ОСНОВНОЕ: Railway нужен глобальный app, создаём при импорте модуля
-print('🤖 BOT MAIN: Создание ASGI приложения...', file=sys.stderr, flush=True)
+logger.info('# ОСНОВНОЕ: Создание ASGI приложения')
 app = create_app()
-print('🤖 BOT MAIN: ASGI приложение готово! Бот готов к запуску', file=sys.stderr, flush=True)
+logger.info('# ОСНОВНОЕ: ASGI приложение готово, бот готов к запуску')
 
 
 if __name__ == '__main__':
-    print(f'🤖 BOT MAIN: Запуск веб-сервера на 0.0.0.0:{settings.PORT}', file=sys.stderr, flush=True)
+    logger.info(f'# ОСНОВНОЕ: Запуск веб-сервера на 0.0.0.0:{settings.PORT}')
     web.run_app(app, host='0.0.0.0', port=settings.PORT)

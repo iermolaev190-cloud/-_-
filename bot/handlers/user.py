@@ -14,7 +14,6 @@ from loguru import logger
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 
-from bot.database import get_async_session
 from bot.models import User, GameSession
 from bot.keyboards import (
     get_main_menu,
@@ -26,7 +25,7 @@ from bot.keyboards import (
 )
 from bot.config import settings
 from bot.services.referral_service import get_referral_stats
-from bot.services.vip_service import calculate_vip_level, get_vip_progress
+from bot.services.vip_service import calculate_vip_level, get_vip_name, get_vip_progress
 
 user_router = Router()
 
@@ -57,12 +56,13 @@ async def _create_user(user_id: int, referrer_id: int | None = None, language: s
                 language=language,
             )
             
-            async for session in get_async_session():
+            from bot.database import async_session
+            async with async_session() as session:
                 session.add(new_user)
                 await session.commit()
                 logger.info(f'# ОБРАБОТЧИКИ: Создан пользователь {user_id} с кодом {referral_code}')
                 return new_user
-        
+
         except IntegrityError:
             if attempt == max_attempts - 1:
                 logger.error(f'# ОБРАБОТЧИКИ: Не создан пользователь {user_id} после {max_attempts} попыток')
@@ -73,7 +73,8 @@ async def _get_or_create_user(user_id: int, referrer_id: int | None = None, lang
     """
     # ОБРАБОТЧИКИ: получить или создать пользователя
     """
-    async for session in get_async_session():
+    from bot.database import async_session
+    async with async_session() as session:
         stmt = select(User).where(User.user_id == user_id)
         result = await session.execute(stmt)
         user = result.scalar_one_or_none()
@@ -94,7 +95,8 @@ async def handle_start(message: Message, _: callable, **kwargs):
     
     if len(args) > 1 and args[1].strip():
         ref_code = args[1].strip()
-        async for session in get_async_session():
+        from bot.database import async_session
+        async with async_session() as session:
             stmt = select(User).where(User.referral_code == ref_code)
             result = await session.execute(stmt)
             referrer = result.scalar_one_or_none()
@@ -104,8 +106,8 @@ async def handle_start(message: Message, _: callable, **kwargs):
     try:
         user = await _get_or_create_user(user_id, referrer_id, language='ru')
         
-        vip_level = await calculate_vip_level(user.id, user.total_deposits)
-        vip_name = _('vip_' + vip_level.lower()) or vip_level
+        vip_level = calculate_vip_level(user.total_deposits)
+        vip_name = _('vip_' + get_vip_name(vip_level).lower()) or get_vip_name(vip_level)
         balance_fmt = f'<code>${user.balance:,.2f}</code>'
         
         welcome_text = (
@@ -142,7 +144,8 @@ async def handle_profile(query: CallbackQuery, _: callable, **kwargs):
     user_id = query.from_user.id
     
     try:
-        async for session in get_async_session():
+        from bot.database import async_session
+        async with async_session() as session:
             stmt = select(User).where(User.user_id == user_id)
             result = await session.execute(stmt)
             user = result.scalar_one_or_none()
@@ -156,9 +159,9 @@ async def handle_profile(query: CallbackQuery, _: callable, **kwargs):
             total_deposits_fmt = f'<code>${user.total_deposits:,.2f}</code>'
             
             # # ВИП: уровень и прогресс
-            vip_level = await calculate_vip_level(user.id, user.total_deposits)
-            vip_name = _('vip_' + vip_level.lower()) or vip_level
-            vip_progress = await get_vip_progress(user.id, user.total_deposits)
+            vip_level = calculate_vip_level(user.total_deposits)
+            vip_name = _('vip_' + get_vip_name(vip_level).lower()) or get_vip_name(vip_level)
+            _, vip_progress = get_vip_progress(user.total_deposits)
             vip_progress_fmt = f'<code>${vip_progress:,.2f}</code>'
             
             # # СТАТИСТИКА: игры и рефералы
@@ -179,9 +182,9 @@ async def handle_profile(query: CallbackQuery, _: callable, **kwargs):
             ref_count = ref_count_result.scalar() or 0
             
             try:
-                ref_stats = await get_referral_stats(user.user_id)
+                ref_stats = await get_referral_stats(session, user.user_id)
                 ref_earnings = ref_stats.get('total_earnings', Decimal('0.00'))
-            except:
+            except Exception:
                 ref_earnings = Decimal('0.00')
             
             ref_earnings_fmt = f'<code>${ref_earnings:,.2f}</code>'
@@ -227,7 +230,8 @@ async def handle_back_to_menu(query: CallbackQuery, state: FSMContext, _: callab
     await state.clear()
     
     try:
-        async for session in get_async_session():
+        from bot.database import async_session
+        async with async_session() as session:
             stmt = select(User).where(User.user_id == user_id)
             result = await session.execute(stmt)
             user = result.scalar_one_or_none()
@@ -237,8 +241,8 @@ async def handle_back_to_menu(query: CallbackQuery, state: FSMContext, _: callab
                 return
             
             balance_fmt = f'<code>${user.balance:,.2f}</code>'
-            vip_level = await calculate_vip_level(user.id, user.total_deposits)
-            vip_name = _('vip_' + vip_level.lower()) or vip_level
+            vip_level = calculate_vip_level(user.total_deposits)
+            vip_name = _('vip_' + get_vip_name(vip_level).lower()) or get_vip_name(vip_level)
             
             menu_text = (
                 f'🎰 <b>HIT Casino</b>\n'
@@ -306,7 +310,8 @@ async def handle_language_switch(query: CallbackQuery, _: callable, **kwargs):
         return
     
     try:
-        async for session in get_async_session():
+        from bot.database import async_session
+        async with async_session() as session:
             stmt = select(User).where(User.user_id == user_id)
             result = await session.execute(stmt)
             user = result.scalar_one_or_none()
@@ -366,7 +371,8 @@ async def handle_games_menu(query: CallbackQuery, _: callable, state: FSMContext
     await state.clear()
     
     try:
-        async for session in get_async_session():
+        from bot.database import async_session
+        async with async_session() as session:
             stmt = select(User).where(User.user_id == user_id)
             result = await session.execute(stmt)
             user = result.scalar_one_or_none()

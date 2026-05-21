@@ -33,9 +33,13 @@ class Settings:
         
         # # ПЛАТЕЖИ: токен Crypto Pay API (обязательно)
         self.CRYPTO_PAY_TOKEN: str = self._get_required_env('CRYPTO_PAY_TOKEN')
+        self.CRYPTO_BOT_TOKEN: str = os.getenv('CRYPTO_BOT_TOKEN', self.CRYPTO_PAY_TOKEN)
         
-        # # КОНФИГ: стандартное значение RTP (Return To Player) для всех игр, по умолчанию 0.95
-        self.RTP_DEFAULT: float = float(os.getenv('RTP_DEFAULT', '0.95'))
+        # # КОНФИГ: режим отладки для разработки и тестирования
+        self.DEBUG: bool = os.getenv('DEBUG', 'False').lower() in ('1', 'true', 'yes')
+
+        # # КОНФИГ: стандартное значение RTP (Return To Player) для всех игр, по умолчанию 95.0
+        self.RTP_DEFAULT: float = float(os.getenv('RTP_DEFAULT', '95.0'))
         
         # # КОНФИГ: порт для запуска вебхука, по умолчанию 8000
         self.PORT: int = int(os.getenv('PORT', '8000'))

@@ -10,8 +10,6 @@ from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.exceptions import TelegramAPIError
 from sqlalchemy import select
-
-from bot.database import get_async_session
 from bot.keyboards import (
     get_deposit_menu,
     get_back_button,
@@ -100,8 +98,10 @@ async def handle_crypto_amount_input(message: Message, state: FSMContext, _: cal
             return
         
         # # ПЛАТЕЖИ: создаём инвойс
-        invoice_result = await create_invoice(user_id, float(amount), 'USD')
-        
+        from bot.database import async_session
+
+        async with async_session() as session:
+            invoice_result = await create_invoice(session, user_id, float(amount), 'USD', use_crypto=True)
         if not invoice_result.get('success'):
             error = invoice_result.get('error', 'Ошибка создания платежа')
             await message.answer(f'❌ {error}', parse_mode='HTML')
@@ -173,8 +173,11 @@ async def handle_promo_code_input(message: Message, state: FSMContext, _: callab
         promo_code = message.text.strip().upper()
         
         # # ПЛАТЕЖИ: применяем промокод
-        promo_result = await apply_promo_code(user_id, promo_code)
-        
+        from bot.database import async_session
+
+        async with async_session() as session:
+            promo_result = await apply_promo_code(session, user_id, promo_code)
+
         if not promo_result.get('success'):
             error = promo_result.get('error', 'Ошибка')
             error_messages = {
@@ -259,8 +262,10 @@ async def handle_manual_amount_input(message: Message, state: FSMContext, _: cal
             return
         
         # # ПЛАТЕЖИ: создаём платеж в статусе pending (ждёт проверки админом)
-        payment_result = await create_invoice(user_id, float(amount), 'USD')
-        
+        from bot.database import async_session
+
+        async with async_session() as session:
+            payment_result = await create_invoice(session, user_id, float(amount), 'USD', use_crypto=False)
         if not payment_result.get('success'):
             await message.answer('❌ Ошибка при создании платежа', parse_mode='HTML')
             await state.clear()
